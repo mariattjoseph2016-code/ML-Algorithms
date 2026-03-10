@@ -12,13 +12,18 @@ models = {
     "slr": joblib.load(os.path.join(os.path.dirname(__file__), 'slr_model.pkl')),
     "pr": joblib.load(os.path.join(os.path.dirname(__file__), 'pr_model.pkl')),
     "knn": joblib.load(os.path.join(os.path.dirname(__file__), 'knn_model.pkl')),
-    "lr": joblib.load(os.path.join(os.path.dirname(__file__), 'lr_model.pkl'))  # Linear Regression Model
+    "lr": joblib.load(os.path.join(os.path.dirname(__file__), 'lr_model.pkl')),  # Linear Regression Model
+    "svm": joblib.load(os.path.join(os.path.dirname(__file__), 'svm_model.pkl')) # Support Vector Machine Model
 }
 
-# Check if "lr" is a dictionary, extract the model
+# Check if "lr" is a dictionary, extract the model and scaler
 if isinstance(models["lr"], dict):
-    models["lr"] = models["lr"]["model"]
-
+    scaler_lr = models["lr"].get("scaler")
+    lr_model = models["lr"]["model"]
+    models["lr"] = (scaler_lr, lr_model)
+else:
+    # If it's an old version, fallback to no scaler
+    models["lr"] = (None, models["lr"])  
 
 # Unpack polynomial regression components correctly
 poly_features, scaler, pr_model = models["pr"]
@@ -27,6 +32,10 @@ models["pr"] = (poly_features, scaler, pr_model)
 # Unpack KNN model correctly
 scaler, knn_model = models["knn"]
 models["knn"] = (scaler, knn_model)
+
+# Unpack SVM model correctly
+scaler_svm, svm_model = models["svm"]
+models["svm"] = (scaler_svm, svm_model)
 
 @app.route('/')
 def home():
@@ -132,12 +141,41 @@ def lr():
 
             input_data = pd.DataFrame([[square_footage, bedrooms, bathrooms]],
                                       columns=['SquareFootage', 'Bedrooms', 'Bathrooms'])
-            prediction = models["lr"].predict(input_data)[0]
+            
+            scaler_lr, lr_model = models["lr"]
+            if scaler_lr is not None:
+                input_data = scaler_lr.transform(input_data)
+                
+            prediction = lr_model.predict(input_data)[0]
             prediction = "Expensive" if prediction == 1 else "Affordable"
         except Exception as e:
             error = str(e)
 
     return render_template('lr.html', prediction=prediction, error=error, accuracy=accuracy)
+
+@app.route('/svm', methods=['GET', 'POST'])
+def svm():
+    prediction = None
+    error = None
+    accuracy = 0.92  # Example accuracy score, replace with actual calculation
+
+    if request.method == 'POST':
+        try:
+            square_footage = float(request.form['square_footage'])
+            bedrooms = int(request.form['bedrooms'])
+            bathrooms = int(request.form['bathrooms'])
+
+            input_data = pd.DataFrame([[square_footage, bedrooms, bathrooms]],
+                                      columns=['SquareFootage', 'Bedrooms', 'Bathrooms'])
+
+            scaler, svm_model = models["svm"]  # Unpack the model
+            input_data_scaled = scaler.transform(input_data)
+            prediction = svm_model.predict(input_data_scaled)[0]
+            prediction = "Expensive" if prediction == 1 else "Affordable"
+        except Exception as e:
+            error = str(e)
+
+    return render_template('svm.html', prediction=prediction, error=error, accuracy=accuracy)
 
 
 if __name__ == '__main__':
